@@ -910,6 +910,23 @@ const DB = {
     }
   },
 
+  // 여러 키를 한 번에 저장 — Firebase에도 update() 한 번으로 보내 '둘 중 하나만 저장되는' 사고를 막는다
+  _setMany(entries) {
+    const batch = {};
+    Object.keys(entries).forEach(k => {
+      this._mem[k] = entries[k];
+      const str = JSON.stringify(entries[k]);
+      localStorage.setItem(k, str);
+      batch[k] = str;
+    });
+    if (_fbReady) {
+      setSyncStatus('syncing');
+      fbDB.ref('store').update(batch)
+        .then(() => setSyncStatus('connected'))
+        .catch(e => { console.error('FB batch write error:', e); setSyncStatus('error'); });
+    }
+  },
+
   _key(k) { return `pm_${this.currentProjectId}_${k}`; },
 
   get projects() { return this._get('pm_projects') || []; },
@@ -3449,6 +3466,9 @@ async function initApp() {
     if (hdr && DB.currentProjectId === mksProj.id) hdr.textContent = mksProj.name;
   }
 
+  // 잡화: 송금완료 기록과 정산 표시가 어긋난 항목 자동 복구 (첫 화면 카운트도 정확해지도록)
+  reconcileMiscSettled();
+
   // 첫 화면 카드 노출 순서 최초 1회 지정 (이후에는 ‹ › 버튼으로 사용자가 조정)
   if (!DB.cardOrder || DB.cardOrder.length === 0) {
     const normName = s => (s || '').toLowerCase().replace(/[\s_·.\-()[\]]/g, '');
@@ -3597,6 +3617,7 @@ function updateMiscWallet(seller) {
 }
 
 function renderMiscTab() {
+  reconcileMiscSettled();   // 누락분 자동 복구 후 렌더링
   const sales = DB.miscSales;
   const sellers = (DB.settings && DB.settings.sellers) ? DB.settings.sellers : ['지수', '혜민'];
 
@@ -3824,12 +3845,40 @@ function createMiscSettlement() {
   };
   const settlements = DB.miscSettlements;
   settlements.push(settlement);
-  DB.miscSettlements = settlements;
-  DB.miscSales = sales.map(s =>
-    _miscSelected.has(s.id) ? { ...s, settled: true, settledAt: now, settlementId } : s
-  );
+  // 송금완료 기록과 '정산됨' 표시를 한 번에 저장 (따로 저장하면 한쪽만 반영돼
+  //  누적 중 / 송금 완료 양쪽에 동시에 남는 문제가 생김)
+  DB._setMany({
+    misc_settlements: settlements,
+    misc_sales: sales.map(s =>
+      _miscSelected.has(s.id) ? { ...s, settled: true, settledAt: now, settlementId } : s
+    )
+  });
   _miscSelected.clear();
   renderMiscTab();
+}
+
+// 송금 완료 기록에는 있는데 '정산됨' 표시가 빠진 항목을 찾아 자동 복구
+function reconcileMiscSettled() {
+  const settlements = DB.miscSettlements || [];
+  if (!settlements.length) return false;
+  const bySaleId = new Map();
+  settlements.forEach(st => (st.items || []).forEach(it => {
+    if (it && it.id && !bySaleId.has(it.id)) bySaleId.set(it.id, st);
+  }));
+  const sales = DB.miscSales || [];
+  let changed = 0;
+  const fixed = sales.map(s => {
+    if (s.settled) return s;
+    const st = bySaleId.get(s.id);
+    if (!st) return s;
+    changed++;
+    return { ...s, settled: true, settledAt: st.settledAt, settlementId: st.id };
+  });
+  if (changed) {
+    DB.miscSales = fixed;
+    console.warn('[잡화] 송금완료 처리가 누락된 ' + changed + '건을 복구했습니다.');
+  }
+  return changed > 0;
 }
 
 function settleMiscOne(id) {
