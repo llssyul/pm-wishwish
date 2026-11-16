@@ -600,6 +600,7 @@
           <div class="form-group" style="justify-content:flex-end;"><label style="visibility:hidden;">초기화</label><button class="btn btn-outline" onclick="clearFilters()" style="padding:9px 16px;font-size:13px;">초기화</button></div>
         </div>
         <div id="bundleBar"></div>
+        <div id="salesSelectionBar"></div>
         <div class="table-wrapper" id="salesListTable"></div>
         <div class="mt-16" id="salesListSummary" style="text-align:right; font-size:13px; color: var(--text-secondary);"></div>
       </div>
@@ -662,6 +663,14 @@
     </div>
 
     <div id="tab-settings" class="tab-content">
+      <div class="card" style="background:#f8f9ff;border:1.5px solid var(--primary-light);">
+        <div class="card-title">💰 비용 정산 방식</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;" id="costSplitBtns">
+          <button class="btn btn-outline btn-sm" id="costSplitStake" onclick="setCostSplit('stake')">투자금 비율</button>
+          <button class="btn btn-outline btn-sm" id="costSplitEven" onclick="setCostSplit('even')">반반 (1/n)</button>
+        </div>
+        <div style="font-size:12px;color:var(--text-secondary);line-height:1.6;" id="costSplitDesc"></div>
+      </div>
       <div class="grid-2">
         <div class="card">
           <div class="card-title">상품 관리</div>
@@ -793,6 +802,32 @@
     <div class="btn-group">
       <button class="btn btn-danger" id="confirmOkBtn">확인</button>
       <button class="btn btn-outline" onclick="closeModal('confirmModal')">취소</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="itemRenameModal">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-header"><div class="modal-title">✏️ 상품명 수정</div><button class="modal-close" onclick="closeModal('itemRenameModal')">✕</button></div>
+    <div class="form-group" style="margin-bottom:8px;">
+      <label>상품명</label>
+      <input type="text" id="itemRenameInput" placeholder="상품명" style="font-size:15px;">
+    </div>
+    <div style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;" id="itemRenameCount"></div>
+    <div class="btn-group">
+      <button class="btn btn-primary" onclick="saveItemRename()">저장</button>
+      <button class="btn btn-outline" onclick="closeModal('itemRenameModal')">취소</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="moveSalesModal">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-header"><div class="modal-title">📦 다른 프로젝트로 이동</div><button class="modal-close" onclick="closeModal('moveSalesModal')">✕</button></div>
+    <div style="font-size:13px;color:var(--text-secondary);margin-bottom:12px;" id="moveSalesSummary"></div>
+    <div id="moveSalesTargets" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div class="btn-group mt-16">
+      <button class="btn btn-outline" onclick="closeModal('moveSalesModal')">취소</button>
     </div>
   </div>
 </div>
@@ -1204,6 +1239,13 @@ function createProject() {
   const projects = DB.projects;
   projects.push(project);
   DB.projects = projects;
+  // 새 프로젝트는 '투자금 비율 정산'이 기본
+  const savedPid = DB.currentProjectId;
+  DB.currentProjectId = project.id;
+  const st = DB.settings;
+  st.costSplit = 'stake';
+  DB.settings = st;
+  DB.currentProjectId = savedPid;
   closeModal('newProjectModal');
   openProject(project.id);
 }
@@ -2299,7 +2341,11 @@ function renderSalesList() {
   const bundleSummary = bundleCount ? ` | 합배송 ${bundleCount}묶음(${bundleSaleCount}건)` : '';
   document.getElementById('salesListSummary').innerHTML=`총 ${sales.length}건 (${totalQty.toLocaleString()}개)${bundleSummary} | 합계: <b>${fmt(total)}</b>`;
   renderBundleBar(bundleF);
+  // 선택 상태 정리 — 현재 프로젝트에 없는 id는 해제
+  const allIds = new Set(DB.sales.map(s => s.id));
+  _salesSelected.forEach(id => { if (!allIds.has(id)) _salesSelected.delete(id); });
   document.getElementById('salesListTable').innerHTML = sales.length ? buildSalesTable(sales,true) : '<div class="empty-state"><div class="icon">🔍</div>조건에 맞는 판매 내역이 없습니다</div>';
+  renderSalesSelectionBar();
 }
 function buildSalesTable(sales, withEdit) {
   const isColor = isColorProject();
@@ -2307,7 +2353,9 @@ function buildSalesTable(sales, withEdit) {
   const memoHeader = isColor ? '' : '<th style="text-align:center;">메모</th><th style="text-align:center;">예약번호</th><th style="text-align:center;">택배사</th><th style="text-align:center;">운송장번호</th>';
   const editHeader = withEdit ? '<th style="text-align:center;">관리</th>' : '';
   const shipHeader = isColor ? '<th style="text-align:center;">배송완료</th>' : '<th style="text-align:center;">발송자</th>';
+  const selHeader = withEdit ? '<th style="text-align:center;width:30px;"></th>' : '';
   let html = '<table><thead><tr>'
+    + selHeader
     + '<th style="text-align:center;">판매자</th>'
     + '<th style="text-align:center;">플랫폼</th>'
     + '<th style="text-align:center;">판매상품</th>'
@@ -2349,7 +2397,12 @@ function buildSalesTable(sales, withEdit) {
     const editCell = withEdit
       ? '<td style="text-align:center;white-space:nowrap;"><button class="btn btn-outline btn-sm" onclick="editSale(\''+sale.id+'\')" style="margin-right:4px;">수정</button><button class="btn btn-outline btn-sm" onclick="deleteSaleRow(\''+sale.id+'\')" style="background:#333;color:white;border-color:#333;">삭제</button></td>'
       : '';
+    const selCell = withEdit
+      ? '<td style="text-align:center;"><input type="checkbox" style="width:15px;height:15px;cursor:pointer;accent-color:var(--primary);" '
+        + (_salesSelected.has(sale.id)?'checked':'') + ' onchange="toggleSaleSelect(\''+sale.id+'\',this.checked)"></td>'
+      : '';
     html += '<tr style="'+(shipped?'opacity:0.55;':'')+'">'
+      + selCell
       + '<td style="text-align:center;"><span class="badge-person '+getBadgeClass(sale.seller)+'">'+sale.seller+'</span></td>'
       + '<td style="text-align:center;font-size:12px;white-space:nowrap;">'+(sale.platform||'-')+'</td>'
       + '<td style="text-align:center;font-size:12px;max-width:140px;">'+itemName+'</td>'
@@ -2397,8 +2450,13 @@ function buildSalesTable(sales, withEdit) {
     const editFooter = withEdit
       ? '<div class="sale-card-footer"><button class="btn btn-outline btn-sm" onclick="editSale(\''+sale.id+'\')">✏️ 수정</button><button class="btn btn-sm" onclick="deleteSaleRow(\''+sale.id+'\')" style="background:#333;color:white;">🗑 삭제</button></div>'
       : '';
+    const selCard = withEdit
+      ? '<input type="checkbox" style="width:15px;height:15px;cursor:pointer;accent-color:var(--primary);margin-right:2px;" '
+        + (_salesSelected.has(sale.id)?'checked':'') + ' onchange="toggleSaleSelect(\''+sale.id+'\',this.checked)">'
+      : '';
     cards += '<div class="sale-card'+(shipped?' shipped':'')+'">'
       + '<div class="sale-card-top">'
+      + selCard
       + '<span class="badge-person '+getBadgeClass(sale.seller)+'">'+sale.seller+'</span>'
       + '<span class="sale-card-platform">'+(sale.platform||'-')+'</span>'
       + '<span class="sale-card-date">'+(sale.date||'')+'</span>'
@@ -2420,6 +2478,105 @@ function buildSalesTable(sales, withEdit) {
   cards += '</div>';
   return tableHtml + cards;
 }
+// ===================== 판매 건 선택 / 프로젝트 이동 =====================
+let _salesSelected = new Set();
+function toggleSaleSelect(id, checked) {
+  if (checked) _salesSelected.add(id); else _salesSelected.delete(id);
+  renderSalesSelectionBar();
+}
+function clearSaleSelection() { _salesSelected.clear(); renderSalesList(); }
+function renderSalesSelectionBar() {
+  const bar = document.getElementById('salesSelectionBar');
+  if (!bar) return;
+  const sales = DB.sales;
+  const picked = sales.filter(s => _salesSelected.has(s.id));
+  if (!picked.length) { bar.innerHTML = ''; return; }
+  const total = picked.reduce((a,b)=>a+(b.total||0),0);
+  bar.innerHTML = '<div class="bundle-bar" style="background:#e8f5e9;border-color:#a5d6a7;">'
+    + '<b>' + picked.length + '건 선택</b>'
+    + '<span style="color:var(--text-secondary);">합계 ' + fmt(total) + '</span>'
+    + '<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;">'
+    + '<button class="btn btn-primary btn-sm" onclick="showMoveSalesModal()">📦 다른 프로젝트로 이동</button>'
+    + '<button class="btn btn-outline btn-sm" onclick="clearSaleSelection()">선택 해제</button>'
+    + '</span></div>';
+}
+function showMoveSalesModal() {
+  const picked = DB.sales.filter(s => _salesSelected.has(s.id));
+  if (!picked.length) return;
+  const total = picked.reduce((a,b)=>a+(b.total||0),0);
+  document.getElementById('moveSalesSummary').innerHTML =
+    '선택한 <b>' + picked.length + '건</b> (합계 ' + fmt(total) + ')을 어느 프로젝트로 옮길까요?<br>'
+    + '<span style="font-size:12px;">상품은 이름이 같은 것으로 자동 연결되고, 없으면 대상 프로젝트에 만들어집니다.</span>';
+  const box = document.getElementById('moveSalesTargets');
+  const others = DB.projects.filter(p => p.id !== DB.currentProjectId);
+  box.innerHTML = others.length
+    ? others.map(p => '<button class="btn btn-outline" style="justify-content:flex-start;" onclick="moveSelectedSales(\''+p.id+'\')">'
+        + '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:'+(p.color||'#5c6bc0')+';margin-right:8px;"></span>'
+        + p.name + '</button>').join('')
+    : '<div style="color:var(--text-secondary);font-size:13px;">옮길 수 있는 다른 프로젝트가 없습니다.</div>';
+  openModal('moveSalesModal');
+}
+function moveSelectedSales(targetPid) {
+  const srcPid = DB.currentProjectId;
+  const target = DB.projects.find(p => p.id === targetPid);
+  if (!target || targetPid === srcPid) return;
+  const srcSales = DB.sales;
+  const moving = srcSales.filter(s => _salesSelected.has(s.id));
+  if (!moving.length) return;
+  const srcItems = DB.items;
+
+  // 대상 프로젝트 데이터
+  DB.currentProjectId = targetPid;
+  const tgtItems = [...DB.items];
+  const tgtSales = DB.sales;
+  DB.currentProjectId = srcPid;
+
+  // 상품 매핑 (이름 기준, 없으면 대상 프로젝트에 생성)
+  const idMap = {};
+  let itemsAdded = 0;
+  moving.forEach(s => (s.items||[]).forEach(li => {
+    if (!li.itemId || idMap[li.itemId]) return;
+    const src = srcItems.find(i => i.id === li.itemId);
+    if (!src) { idMap[li.itemId] = li.itemId; return; }
+    let hit = tgtItems.find(i => normItemName(i.name) === normItemName(src.name));
+    if (!hit) {
+      hit = { id: uuid(), name: src.name, category: src.category || '기타', initialQty: 0 };
+      tgtItems.push(hit); itemsAdded++;
+    }
+    idMap[li.itemId] = hit.id;
+  }));
+
+  // 합배송 번호는 프로젝트마다 별개 — 대상 프로젝트 기준으로 새 번호 부여
+  const tgtMaxBundle = tgtSales.reduce((m,s) => Math.max(m, parseInt(s.bundleNo,10)||0), 0);
+  const bundleMap = {};
+  let nextB = tgtMaxBundle;
+  moving.forEach(s => {
+    const no = parseInt(s.bundleNo,10);
+    if (!no || bundleMap[no]) return;
+    bundleMap[no] = ++nextB;
+  });
+
+  const movedSales = moving.map(s => Object.assign({}, s, {
+    items: (s.items||[]).map(li => Object.assign({}, li, { itemId: idMap[li.itemId] || li.itemId })),
+    bundleNo: parseInt(s.bundleNo,10) ? bundleMap[parseInt(s.bundleNo,10)] : null,
+    movedFrom: srcPid,
+    movedAt: new Date().toISOString()
+  }));
+
+  // 원본에서 제거 + 대상에 추가 — 한 번에 저장 (중간에 끊겨 데이터가 사라지지 않도록)
+  const batch = {};
+  batch['pm_' + srcPid + '_sales'] = srcSales.filter(s => !_salesSelected.has(s.id));
+  batch['pm_' + targetPid + '_sales'] = movedSales.concat(tgtSales);
+  if (itemsAdded > 0) batch['pm_' + targetPid + '_items'] = tgtItems;
+  DB._setMany(batch);
+
+  _salesSelected.clear();
+  closeModal('moveSalesModal');
+  renderSalesList();
+  alert(moving.length + '건을 "' + target.name + '"(으)로 옮겼습니다.'
+    + (itemsAdded ? '\n(상품 ' + itemsAdded + '개가 대상 프로젝트에 새로 추가됨)' : ''));
+}
+
 function toggleShipped(id) {
   const sales=DB.sales;
   const sale=sales.find(s=>s.id===id); if(!sale) return;
@@ -2966,15 +3123,6 @@ function renderSettlement() {
   const received={},shippingPaid={},shippingShare={};
   sellers.forEach(s=>{received[s]=0;shippingPaid[s]=0;shippingShare[s]=0;});
   sales.forEach(sale=>{received[sale.receiver]=(received[sale.receiver]||0)+(sale.total||0);});
-  shipping.forEach(e=>{
-    // 실 지출(payer 기준 cost) — 실제로 낸 금액
-    shippingPaid[e.payer]=(shippingPaid[e.payer]||0)+e.cost;
-    // 지출 분담금(1/n 균등분배) — 원래 부담했어야 할 몫. 아래 차액 계산에 실 지출과 함께 반영됨.
-    sellers.forEach((s,i)=>{
-      const shareVal = e.share ? (e.share[s]||0) : (i===0 ? e.cost-Math.floor(e.cost/sellers.length)*(sellers.length-1) : Math.floor(e.cost/sellers.length));
-      shippingShare[s]=(shippingShare[s]||0)+shareVal;
-    });
-  });
 
   // 지분 계산 (구매정보 기반 — qty×unitPrice 합계)
   const stakeAmt={};
@@ -3001,6 +3149,28 @@ function renderSettlement() {
     stakeShare[s]=totalRevenue*stakePct[s];
   });
   const hasPurchaseData=totalStakeQty>0;
+
+  // 지출 분담 방식 — 'stake'(투자금 비율) / 그 외는 기존 균등(1/n)
+  const costMode = (DB.settings.costSplit==='stake' && hasPurchaseData) ? 'stake' : 'even';
+  shipping.forEach(e=>{
+    // 실 지출(payer 기준 cost) — 실제로 낸 금액
+    shippingPaid[e.payer]=(shippingPaid[e.payer]||0)+e.cost;
+    // 지출 분담금 — 원래 부담했어야 할 몫. 아래 차액 계산에 실 지출과 함께 반영됨.
+    if(costMode==='stake'){
+      // 지분율대로 나누되, 원 단위 오차는 마지막 판매자가 흡수
+      let assigned=0;
+      sellers.forEach((s,i)=>{
+        const v = (i===sellers.length-1) ? (e.cost-assigned) : Math.round(e.cost*stakePct[s]);
+        assigned+=v;
+        shippingShare[s]=(shippingShare[s]||0)+v;
+      });
+    } else {
+      sellers.forEach((s,i)=>{
+        const shareVal = e.share ? (e.share[s]||0) : (i===0 ? e.cost-Math.floor(e.cost/sellers.length)*(sellers.length-1) : Math.floor(e.cost/sellers.length));
+        shippingShare[s]=(shippingShare[s]||0)+shareVal;
+      });
+    }
+  });
 
   // 차액 = (수령액 - 지분분배분) + (지출분담금 - 실지출)
   //  · 수령액-지분분배분: 판매금이 자기 지분보다 많았는지/적었는지
@@ -3036,7 +3206,8 @@ function renderSettlement() {
     html+='<div class="settlement-name"><span class="badge-person '+getBadgeClass(seller)+'">'+seller+'</span></div>';
     html+='<div class="settlement-row"><span>입금 수령액</span><b>'+fmt(received[seller])+'</b></div>';
     html+='<div class="settlement-row"><span>지분 분배분 ('+pctLabel+', 총매출 기준)</span><b>'+fmt(Math.round(stakeShare[seller]))+'</b></div>';
-    html+='<div class="settlement-row"><span>지출 분담금 (1/'+sellers.length+', 원래 부담할 몫)</span><b>'+fmt(shippingShare[seller])+'</b></div>';
+    var costLabel = costMode==='stake' ? ('지분율 '+pctLabel) : ('1/'+sellers.length+' 균등');
+    html+='<div class="settlement-row"><span>지출 분담금 ('+costLabel+', 원래 부담할 몫)</span><b>'+fmt(Math.round(shippingShare[seller]))+'</b></div>';
     html+='<div class="settlement-row"><span>실 지출 (배송비 등 실제 낸 금액)</span><b style="color:var(--danger)">-'+fmt(shippingPaid[seller])+'</b></div>';
     var bColor=balance[seller]>=0?'var(--danger)':'var(--success)';
     var bArrow=balance[seller]>=0?'▲':'▼';
@@ -3067,6 +3238,48 @@ function renderSettlement() {
 }
 
 // ===================== SETTINGS =====================
+// 비용 정산 방식 (프로젝트별) — 'stake' 투자금 비율 / 'even' 1/n 균등
+function getCostSplit() { return DB.settings.costSplit === 'stake' ? 'stake' : 'even'; }
+function setCostSplit(mode) {
+  const s = DB.settings;
+  s.costSplit = (mode === 'stake') ? 'stake' : 'even';
+  DB.settings = s;
+  renderCostSplitSetting();
+  const stTab = document.getElementById('tab-settlement');
+  if (stTab && stTab.classList.contains('active')) renderSettlement();
+}
+function renderCostSplitSetting() {
+  const mode = getCostSplit();
+  const bStake = document.getElementById('costSplitStake');
+  const bEven = document.getElementById('costSplitEven');
+  const desc = document.getElementById('costSplitDesc');
+  if (!bStake || !bEven) return;
+  bStake.className = 'btn btn-sm ' + (mode === 'stake' ? 'btn-primary' : 'btn-outline');
+  bEven.className  = 'btn btn-sm ' + (mode === 'even'  ? 'btn-primary' : 'btn-outline');
+  if (desc) {
+    // 현재 지분율을 같이 보여줌
+    const sellers = DB.settings.sellers || [];
+    const purchases = DB.purchases || [];
+    const amt = {}; let totalAmt = 0, totalQty = 0;
+    const qty = {};
+    sellers.forEach(s => { amt[s] = 0; qty[s] = 0; });
+    purchases.forEach(p => {
+      if (amt[p.buyer] !== undefined) { amt[p.buyer] += (p.qty||0)*(p.unitPrice||0); qty[p.buyer] += (p.qty||0); }
+    });
+    sellers.forEach(s => { totalAmt += amt[s]; totalQty += qty[s]; });
+    const useAmt = totalAmt > 0;
+    const base = useAmt ? totalAmt : totalQty;
+    const pctText = base > 0
+      ? sellers.map(s => s + ' ' + (Math.round(((useAmt?amt[s]:qty[s])/base)*1000)/10) + '%').join(' : ')
+      : '구매정보 없음';
+    desc.innerHTML = (mode === 'stake'
+        ? '배송비 등 지출을 <b>투자금(매입금) 비율</b>대로 나눕니다. 매출도 같은 비율로 나뉘므로 순이익이 정확히 지분대로 떨어집니다.'
+        : '배송비 등 지출을 <b>1/' + (sellers.length||2) + ' 균등</b>으로 나눕니다.')
+      + '<br>현재 지분율 — <b>' + pctText + '</b>'
+      + (base > 0 ? '' : ' <span style="color:var(--danger);">(구매정보를 입력해야 비율 정산이 적용됩니다)</span>');
+  }
+}
+
 function renderSettings() {
   // 컬러이면서 판매 데이터가 없으면 복원 카드 표시
   const currentProject = DB.projects.find(p => p.id === DB.currentProjectId);
@@ -3077,9 +3290,15 @@ function renderSettings() {
     restoreCard.style.display = isColor ? 'block' : 'none';
   }
 
+  renderCostSplitSetting();
+
   const s=DB.settings, items=DB.items;
+  // 이미 들어가 있는 중복 이름 표시용
+  const nameCount={};
+  items.forEach(it=>{ const k=normItemName(it.name); nameCount[k]=(nameCount[k]||0)+1; });
   let itemsHtml='';
   items.forEach((item,i)=>{
+    const isDup = nameCount[normItemName(item.name)] > 1;
     itemsHtml+=`<div style="display:flex;align-items:center;gap:0;padding:8px 0;border-bottom:1px solid #f0f0f0;">
       <div style="display:flex;flex-direction:column;gap:0;line-height:1;width:24px;flex-shrink:0;">
         <button onclick="moveItem(${i},-1)" ${i===0?'disabled':''} style="background:none;border:none;cursor:${i===0?'default':'pointer'};color:${i===0?'#ccc':'var(--text-secondary)'};font-size:13px;padding:1px 4px;line-height:1;">^</button>
@@ -3087,7 +3306,9 @@ function renderSettings() {
       </div>
       <span class="item-name-badge" style="width:90px;text-align:center;flex-shrink:0;margin-left:8px;">${item.name}</span>
       <span style="width:70px;flex-shrink:0;font-size:12px;color:var(--text-secondary);margin-left:16px;">${item.category}</span>
+      ${isDup?'<span style="font-size:11px;color:var(--danger);font-weight:700;margin-left:8px;" title="같은 이름의 상품이 둘 이상 있습니다">⚠ 중복</span>':''}
       <span style="flex:1;"></span>
+      <button class="btn btn-outline btn-sm" style="margin-right:4px;" onclick="showItemRenameModal('${item.id}')">이름 수정</button>
       <button class="btn btn-danger btn-sm" onclick="deleteItem('${item.id}')">삭제</button>
     </div>`;
   });
@@ -3252,12 +3473,48 @@ function savePurchaseEdit(id) {
   DB.purchases = purchases;
   renderPurchases();
 }
+// 상품명 비교용 정규화 — 앞뒤 공백·중복 공백·대소문자 무시
+function normItemName(n) { return (n||'').trim().replace(/\s+/g,' ').toLowerCase(); }
+// 같은 이름이 이미 있는지 (exceptId는 자기 자신 제외용)
+function findItemByName(name, exceptId) {
+  const key = normItemName(name);
+  return DB.items.find(i => i.id !== exceptId && normItemName(i.name) === key);
+}
 function addItem() {
   const name=document.getElementById('newItemName').value.trim();
   const cat=document.getElementById('newItemCategory').value;
   if(!name){alert('상품명을 입력하세요.');return;}
+  const dup=findItemByName(name);
+  if(dup){alert('"'+dup.name+'" 상품이 이미 있습니다.\n같은 이름은 같은 상품으로 취급되므로 중복 등록할 수 없습니다.');return;}
   const items=DB.items; items.push({id:uuid(),name,category:cat,initialQty:0}); DB.items=items;
   document.getElementById('newItemName').value='';
+  renderSettings();
+}
+// 상품명 수정 — id는 그대로라 기존 판매·재고 기록이 모두 따라옵니다
+let _editingItemId=null;
+function showItemRenameModal(id) {
+  const item=DB.items.find(i=>i.id===id); if(!item) return;
+  _editingItemId=id;
+  document.getElementById('itemRenameInput').value=item.name||'';
+  const cntEl=document.getElementById('itemRenameCount');
+  if(cntEl){
+    const used=DB.sales.filter(s=>(s.items||[]).some(li=>li.itemId===id)).length;
+    cntEl.textContent=used?('이 상품이 쓰인 판매 '+used+'건도 함께 바뀝니다.'):'아직 판매 기록이 없는 상품입니다.';
+  }
+  openModal('itemRenameModal');
+  setTimeout(()=>document.getElementById('itemRenameInput').select(),50);
+}
+function saveItemRename() {
+  const name=document.getElementById('itemRenameInput').value.trim();
+  if(!name){alert('상품명을 입력하세요.');return;}
+  const dup=findItemByName(name,_editingItemId);
+  if(dup){alert('"'+dup.name+'" 상품이 이미 있습니다.\n다른 이름을 쓰거나, 합치려면 판매 건을 옮긴 뒤 한쪽을 삭제해 주세요.');return;}
+  const items=DB.items;
+  const item=items.find(i=>i.id===_editingItemId); if(!item){closeModal('itemRenameModal');return;}
+  item.name=name;
+  DB.items=items;
+  _editingItemId=null;
+  closeModal('itemRenameModal');
   renderSettings();
 }
 function updateItemPrice(id, val) {
@@ -3468,6 +3725,19 @@ async function initApp() {
 
   // 잡화: 송금완료 기록과 정산 표시가 어긋난 항목 자동 복구 (첫 화면 카운트도 정확해지도록)
   reconcileMiscSettled();
+
+  // 정산 방식 초기값 — 기존 프로젝트는 기존 동작(균등 1/n) 유지, 'I SPY'만 투자금 비율로
+  DB.projects.forEach(function(proj) {
+    const savedCur = DB.currentProjectId;
+    DB.currentProjectId = proj.id;
+    const st = DB.settings;
+    if (st.costSplit === undefined) {
+      const isISpy = (proj.name || '').toLowerCase().replace(/[\s_·.\-()[\]]/g, '') === 'ispy';
+      st.costSplit = isISpy ? 'stake' : 'even';
+      DB.settings = st;
+    }
+    DB.currentProjectId = savedCur;
+  });
 
   // 첫 화면 카드 노출 순서 최초 1회 지정 (이후에는 ‹ › 버튼으로 사용자가 조정)
   if (!DB.cardOrder || DB.cardOrder.length === 0) {
