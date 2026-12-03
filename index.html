@@ -568,11 +568,12 @@
         <div id="inlineSaleForm">
           <div class="sale-form-grid-5">
             <div class="form-group"><label>판매자</label><select id="iSeller"><option value="">선택</option></select></div>
-            <div class="form-group"><label>플랫폼</label><select id="iPlatform"><option value="">선택</option></select></div>
+            <div class="form-group"><label>플랫폼</label><select id="iPlatform" onchange="updateInlineFeeHint()"><option value="">선택</option></select></div>
             <div class="form-group"><label>판매상품</label><select id="iItem" onchange="onItemSelect()"><option value="">선택</option></select></div>
             <div class="form-group"><label>수량</label><input type="number" id="iQty" min="1" value="1" style="width:100%;"></div>
-            <div class="form-group"><label>금액 (₩)</label><input type="number" id="iTotal" min="0" placeholder="0"></div>
+            <div class="form-group"><label>금액 (₩)</label><input type="number" id="iTotal" min="0" placeholder="0" oninput="updateInlineFeeHint()"></div>
           </div>
+          <div id="iFeeHint" style="font-size:12px;margin:-8px 0 10px 0;"></div>
           <div class="sale-form-grid-3">
             <div class="form-group"><label>배송방법</label><select id="iShipMethod"><option value="">선택</option></select></div>
             <div class="form-group"><label>입금유무</label><select id="iIsPaid"><option value="">선택</option><option value="true">Y</option><option value="false">N</option></select></div>
@@ -671,6 +672,28 @@
         </div>
         <div style="font-size:12px;color:var(--text-secondary);line-height:1.6;" id="costSplitDesc"></div>
       </div>
+      <div class="card" style="background:#fff8f0;border:1.5px solid #ffcc80;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+          <div>
+            <div class="card-title" style="margin:0 0 4px 0;">🧾 플랫폼 수수료</div>
+            <div style="font-size:12px;color:var(--text-secondary);">여기 등록된 플랫폼은 판매 입력할 때 금액에서 수수료가 자동으로 빠집니다. (모든 프로젝트 공통)</div>
+          </div>
+          <button class="btn btn-outline btn-sm" onclick="showFeeModal()" style="white-space:nowrap;">과거 건 일괄 적용</button>
+        </div>
+        <div id="feeRulesList" style="margin-bottom:10px;"></div>
+        <div class="section-divider">수수료 규칙 추가</div>
+        <div class="settings-form-2a" style="grid-template-columns:1.2fr 0.8fr 1fr 1fr 1fr auto;">
+          <div class="form-group"><label>플랫폼</label><select id="newFeePlatform"><option value="">선택</option></select></div>
+          <div class="form-group"><label>요율(%)</label><input type="number" id="newFeeRate" step="0.01" min="0" placeholder="4.5"></div>
+          <div class="form-group"><label>부가세</label>
+            <select id="newFeeVat"><option value="included">VAT 포함</option><option value="excluded">VAT 별도</option></select>
+          </div>
+          <div class="form-group"><label>시작일</label><input type="date" id="newFeeFrom"></div>
+          <div class="form-group"><label>종료일</label><input type="date" id="newFeeTo"></div>
+          <div class="form-group" style="justify-content:flex-end;"><label>&nbsp;</label><button class="btn btn-success" onclick="addFeeRule()">추가</button></div>
+        </div>
+        <div id="feeAppliedSummary" style="font-size:12px;margin-top:10px;"></div>
+      </div>
       <div class="grid-2">
         <div class="card">
           <div class="card-title">상품 관리</div>
@@ -756,9 +779,10 @@
         <div class="form-group"><label>수량</label><input type="number" id="eQty" min="1" value="1" style="width:100%;"></div>
       </div>
       <div class="sale-form-grid-2" style="gap:12px;margin-bottom:12px;">
-        <div class="form-group"><label>금액 (₩)</label><input type="number" id="eTotal" min="0" placeholder="0"></div>
+        <div class="form-group"><label>금액 (₩)</label><input type="number" id="eTotal" min="0" placeholder="0" oninput="updateEditFeeHint()"></div>
         <div></div>
       </div>
+      <div id="eFeeHint" style="font-size:12px;margin:-8px 0 12px 0;"></div>
       <div class="sale-form-grid-2" style="gap:12px;margin-bottom:12px;">
         <div class="form-group"><label>배송방법</label><select id="eShipMethod"><option value="">선택</option></select></div>
         <div class="form-group"><label>입금유무</label><select id="eIsPaid"><option value="">선택</option><option value="true">Y</option><option value="false">N</option></select></div>
@@ -802,6 +826,47 @@
     <div class="btn-group">
       <button class="btn btn-danger" id="confirmOkBtn">확인</button>
       <button class="btn btn-outline" onclick="closeModal('confirmModal')">취소</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="feeModal">
+  <div class="modal" style="max-width:520px;">
+    <div class="modal-header"><div class="modal-title">🧾 플랫폼 수수료 적용</div><button class="modal-close" onclick="closeModal('feeModal')">✕</button></div>
+    <div style="padding:0 2px;">
+      <div class="sale-form-grid-2" style="gap:12px;margin-bottom:12px;">
+        <div class="form-group"><label>플랫폼</label><select id="feePlatform" onchange="updateFeePreview()"><option value="">선택</option></select></div>
+        <div class="form-group"><label>적용 대상</label>
+          <select id="feeScope" onchange="updateFeePreview()">
+            <option value="unapplied">아직 수수료 안 뺀 건만</option>
+            <option value="all">전체 (이미 뺀 건 포함)</option>
+          </select>
+        </div>
+      </div>
+      <div class="sale-form-grid-2" style="gap:12px;margin-bottom:4px;">
+        <div class="form-group"><label>기간 시작 (판매일)</label><input type="date" id="feeFrom" onchange="updateFeePreview()"></div>
+        <div class="form-group"><label>기간 끝</label><input type="date" id="feeTo" onchange="updateFeePreview()"></div>
+      </div>
+      <div style="font-size:11px;color:var(--text-secondary);margin-bottom:12px;">비워두면 전체 기간입니다.</div>
+      <div class="sale-form-grid-2" style="gap:12px;margin-bottom:12px;">
+        <div class="form-group"><label>수수료율 (%)</label><input type="number" id="feeRate" step="0.01" min="0" placeholder="예: 4.5" oninput="updateFeePreview()"></div>
+        <div class="form-group"><label>부가세</label>
+          <select id="feeVat" onchange="updateFeePreview()">
+            <option value="included">VAT 포함 요율</option>
+            <option value="excluded">VAT 별도 (+10%)</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="feePreset('위치폼','','2026-07-31',4.2,'included')">위치폼 ~7/31 (4.2% 포함)</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="feePreset('위치폼','2026-08-01','',4.5,'excluded')">위치폼 8/1~ (4.5% 별도)</button>
+      </div>
+      <div id="feePreview" style="background:#fff;border:1.5px solid var(--border);border-radius:10px;padding:12px;font-size:13px;line-height:1.8;margin-bottom:8px;">조건을 선택하세요.</div>
+      <div style="font-size:11px;color:var(--text-secondary);margin-bottom:16px;">※ 건별로 원 단위 반올림합니다. 원래 매출은 따로 보관되어 언제든 되돌릴 수 있습니다.</div>
+    </div>
+    <div class="btn-group">
+      <button class="btn btn-primary" id="feeApplyBtn" onclick="applyPlatformFee()">적용</button>
+      <button class="btn btn-outline" onclick="closeModal('feeModal')">취소</button>
     </div>
   </div>
 </div>
@@ -970,6 +1035,10 @@ const DB = {
   // 첫 화면 카드 노출 순서 — 프로젝트 id 배열, 잡화 카드는 '__misc__'
   get cardOrder() { return this._get('pm_card_order') || []; },
   set cardOrder(v) { this._set('pm_card_order', v); },
+
+  // 플랫폼 수수료 규칙 — 모든 프로젝트 공통
+  get feeRules() { return this._get('pm_fee_rules') || []; },
+  set feeRules(v) { this._set('pm_fee_rules', v); },
 
   // 잡화 판매 — 프로젝트 독립 키
   get miscSales() { return this._get('misc_sales') || []; },
@@ -2714,18 +2783,27 @@ function submitInlineSale() {
   const courier = document.getElementById('iCourier').value;
   const bundleNo = resolveBundleNo(document.getElementById('iBundle')?.value || '');
   if (!seller) { alert('판매자를 선택하세요.'); return; }
+  // 수수료 규칙이 있는 플랫폼이면 입력한 금액을 '고객 결제액'으로 보고 자동 차감
+  const saleDate = today();
+  const feeRule = findFeeRule(platform, saleDate);
+  const feeAmt = calcFee(total, feeRule);
+  const netTotal = total - feeAmt;
   if (!platform) { alert('플랫폼을 선택하세요.'); return; }
-  const unitPrice = qty > 1 ? Math.round(total / qty) : total;
+  const unitPrice = qty > 1 ? Math.round(netTotal / qty) : netTotal;
   const items = itemId ? [{itemId, qty, unitPrice}] : [];
   const sale = {
-    id: uuid(), date: today(), createdAt: new Date().toISOString(),
+    id: uuid(), date: saleDate, createdAt: new Date().toISOString(),
     seller, platform, receiver: seller,
     status: status || '판매중',
     buyer: '', buyerName: '',
     shippingMethod, isPaid, isShipped,
-    items, total, notes, reservationNo, trackingNo, courier,
+    items, total: netTotal, notes, reservationNo, trackingNo, courier,
     bundleNo: bundleNo
   };
+  if (feeRule) {
+    sale.grossTotal = total; sale.fee = feeAmt; sale.feeApplied = true;
+    sale.feeRate = feeRuleLabel(feeRule); sale.feeAppliedAt = sale.createdAt;
+  }
   const sales = DB.sales; sales.unshift(sale); DB.sales = sales;
   // 입력폼 초기화 (판매자/플랫폼 유지)
   document.getElementById('iItem').value = '';
@@ -2740,6 +2818,7 @@ function submitInlineSale() {
   // 합배송은 유지 — 같은 묶음으로 연속 등록하기 쉽게, '새 묶음'은 방금 만든 번호로 고정
   const iBundleEl = document.getElementById('iBundle');
   if (iBundleEl) fillBundleSelect(iBundleEl, bundleNo);
+  updateInlineFeeHint();
   renderSalesList();
 }
 function showSaleDetail(id) {
@@ -2762,6 +2841,9 @@ function showSaleDetail(id) {
         return bundleBadgeHtml(sale, false) + (b ? ` <span style="font-size:12px;">${b.count}건 · ${fmt(b.total)}</span>` : '');
       })()}</div>
     </div>
+    ${sale.feeApplied ? `<div style="background:#fff8f0;border:1px solid #ffcc80;border-radius:8px;padding:8px 10px;font-size:12px;margin-bottom:12px;">
+      🧾 ${sale.platform||''} 수수료 ${sale.feeRate||''} 적용됨 — 원매출 <b>${fmt(sale.grossTotal)}</b> · 수수료 <b style="color:var(--danger);">-${fmt(sale.fee)}</b> · 실수령 <b>${fmt(sale.total)}</b>
+    </div>` : ''}
     <table style="width:100%;margin-bottom:12px;">
       <thead><tr><th>상품</th><th class="text-right">수량</th><th class="text-right">단가</th><th class="text-right">소계</th></tr></thead>
       <tbody>${itemsHtml}</tbody>
@@ -2834,6 +2916,7 @@ function deleteSaleRow(id) {
     DB.sales=DB.sales.filter(s=>s.id!==id); renderSalesList();
   });
 }
+let _editingSaleDate = null;
 function editSale(id) {
   const sale=DB.sales.find(s=>s.id===id); if(!sale) return;
   const s=DB.settings; const items=DB.items;
@@ -2852,7 +2935,10 @@ function editSale(id) {
   const curItemId=(sale.items&&sale.items.length)?sale.items[0].itemId:'';
   eItem.value=curItemId;
   document.getElementById('eQty').value=(sale.items&&sale.items.length)?sale.items[0].qty||1:1;
-  document.getElementById('eTotal').value=sale.total||'';
+  // 수수료가 적용된 건은 '고객 결제액(원매출)'을 보여주고, 저장할 때 다시 차감한다
+  _editingSaleDate = sale.date || today();
+  document.getElementById('eTotal').value =
+    (sale.feeApplied && sale.grossTotal !== undefined && sale.grossTotal !== null) ? sale.grossTotal : (sale.total||'');
   const eShipMethod=document.getElementById('eShipMethod');
   eShipMethod.innerHTML='<option value="">선택</option>';
   (s.shippingMethods||[]).forEach(v=>eShipMethod.innerHTML+=`<option value="${v}">${v}</option>`);
@@ -2876,6 +2962,7 @@ function editSale(id) {
   document.getElementById('eNotes').value=sale.notes||'';
   document.getElementById('eReservationNo').value=sale.reservationNo||'';
   document.getElementById('eTrackingNo').value=sale.trackingNo||'';
+  updateEditFeeHint();
   document.getElementById('saleEditSaveBtn').onclick=()=>saveSaleEdit(id);
   openModal('saleEditModal');
 }
@@ -2895,7 +2982,12 @@ function saveSaleEdit(id) {
   const sale=sales[idx];
   const itemId=document.getElementById('eItem').value;
   const newQty=Math.max(1,parseInt(document.getElementById('eQty').value)||1);
-  const newTotal=parseInt(document.getElementById('eTotal').value)||0;
+  const inputTotal=parseInt(document.getElementById('eTotal').value)||0;
+  // 수수료 규칙이 있는 플랫폼이면 입력값을 '고객 결제액'으로 보고 다시 계산
+  const newPlatform=document.getElementById('ePlatform').value;
+  const editRule=findFeeRule(newPlatform, sale.date||_editingSaleDate);
+  const newFee=calcFee(inputTotal, editRule);
+  const newTotal=inputTotal-newFee;
   const newUnitPrice=newQty>1?Math.round(newTotal/newQty):newTotal;
   // 상품이 바뀌었으면 unitPrice도 업데이트
   if(itemId) {
@@ -2913,6 +3005,14 @@ function saveSaleEdit(id) {
   sale.seller=document.getElementById('eSeller').value;
   sale.platform=document.getElementById('ePlatform').value;
   sale.receiver=sale.seller;
+  // 수수료 정보 갱신 — 규칙이 있으면 다시 붙이고, 없으면(플랫폼 변경 등) 떼어낸다
+  if (editRule) {
+    sale.grossTotal=inputTotal; sale.fee=newFee; sale.feeApplied=true;
+    sale.feeRate=feeRuleLabel(editRule); sale.feeAppliedAt=new Date().toISOString();
+  } else {
+    delete sale.grossTotal; delete sale.fee; delete sale.feeApplied;
+    delete sale.feeRate; delete sale.feeAppliedAt;
+  }
   sale.total=newTotal;
   sale.shippingMethod=document.getElementById('eShipMethod').value;
   const isPaidVal=document.getElementById('eIsPaid').value;
@@ -3291,6 +3391,8 @@ function renderSettings() {
   }
 
   renderCostSplitSetting();
+  renderFeeRules();
+  renderFeeAppliedSummary();
 
   const s=DB.settings, items=DB.items;
   // 이미 들어가 있는 중복 이름 표시용
@@ -3473,6 +3575,231 @@ function savePurchaseEdit(id) {
   DB.purchases = purchases;
   renderPurchases();
 }
+// ===================== 플랫폼 수수료 규칙 =====================
+// rule: {id, platform, rate(%), vat:'included'|'excluded', from, to}  — from/to 비우면 무제한
+function findFeeRule(platform, date) {
+  if (!platform) return null;
+  const d = date || today();
+  return DB.feeRules.find(r =>
+    r.platform === platform &&
+    (!r.from || d >= r.from) &&
+    (!r.to   || d <= r.to)
+  ) || null;
+}
+function feeEffRate(rule) { return rule ? (rule.rate/100) * (rule.vat === 'excluded' ? 1.1 : 1) : 0; }
+function calcFee(amount, rule) { return rule ? Math.round((amount||0) * feeEffRate(rule)) : 0; }
+function feeRuleLabel(rule) { return rule ? (rule.rate + '%' + (rule.vat === 'excluded' ? '+VAT' : '')) : ''; }
+// 금액 입력칸 옆에 "수수료 -X → 실수령 Y" 안내
+function renderFeeHint(elId, platform, date, amount) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const rule = findFeeRule(platform, date);
+  const amt = parseInt(amount) || 0;
+  if (!rule || !amt) { el.innerHTML = ''; return; }
+  const fee = calcFee(amt, rule);
+  el.innerHTML = '<span style="color:#e65100;">🧾 ' + platform + ' ' + feeRuleLabel(rule)
+    + ' 수수료 -' + fmt(fee) + ' → 실수령 <b>' + fmt(amt - fee) + '</b>로 저장됩니다</span>';
+}
+function updateInlineFeeHint() {
+  renderFeeHint('iFeeHint', document.getElementById('iPlatform')?.value, today(), document.getElementById('iTotal')?.value);
+}
+function updateEditFeeHint() {
+  renderFeeHint('eFeeHint', document.getElementById('ePlatform')?.value, _editingSaleDate, document.getElementById('eTotal')?.value);
+}
+
+// 수수료 규칙 목록 렌더 + 추가/삭제
+function renderFeeRules() {
+  const box = document.getElementById('feeRulesList');
+  if (!box) return;
+  const sel = document.getElementById('newFeePlatform');
+  if (sel) {
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">선택</option>' + (DB.settings.platforms||[]).map(p=>'<option value="'+p+'">'+p+'</option>').join('');
+    sel.value = cur;
+  }
+  const rules = DB.feeRules;
+  if (!rules.length) {
+    box.innerHTML = '<p style="color:var(--text-secondary);font-size:13px;">등록된 수수료 규칙이 없습니다. 모든 판매는 입력한 금액 그대로 저장됩니다.</p>';
+    return;
+  }
+  box.innerHTML = rules.map(r =>
+      '<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #f0f0f0;flex-wrap:wrap;">'
+    + '<b style="min-width:70px;">' + r.platform + '</b>'
+    + '<span style="color:var(--primary);font-weight:700;">' + r.rate + '%' + (r.vat==='excluded'?' + VAT':' (VAT 포함)') + '</span>'
+    + '<span style="font-size:12px;color:var(--text-secondary);">실질 ' + (Math.round(feeEffRate(r)*10000)/100) + '%</span>'
+    + '<span style="font-size:12px;color:var(--text-secondary);">' + (r.from||'처음') + ' ~ ' + (r.to||'계속') + '</span>'
+    + '<span style="flex:1;"></span>'
+    + '<button class="btn btn-danger btn-sm" onclick="deleteFeeRule(\'' + r.id + '\')">삭제</button>'
+    + '</div>').join('');
+}
+function addFeeRule() {
+  const platform = document.getElementById('newFeePlatform').value;
+  const rate = parseFloat(document.getElementById('newFeeRate').value);
+  const vat = document.getElementById('newFeeVat').value;
+  const from = document.getElementById('newFeeFrom').value;
+  const to = document.getElementById('newFeeTo').value;
+  if (!platform) { alert('플랫폼을 선택하세요.'); return; }
+  if (!(rate >= 0) || isNaN(rate)) { alert('수수료율을 입력하세요.'); return; }
+  if (from && to && from > to) { alert('시작일이 종료일보다 늦습니다.'); return; }
+  // 같은 플랫폼에서 기간이 겹치면 먼저 등록된 규칙이 적용되므로 미리 알려줌
+  const overlap = DB.feeRules.find(r => r.platform === platform
+    && (!from || !r.to || from <= r.to) && (!to || !r.from || to >= r.from));
+  const save = () => {
+    const rules = DB.feeRules;
+    rules.push({ id: uuid(), platform, rate, vat, from, to });
+    DB.feeRules = rules;
+    document.getElementById('newFeeRate').value = '';
+    document.getElementById('newFeeFrom').value = '';
+    document.getElementById('newFeeTo').value = '';
+    renderSettings();
+  };
+  if (overlap) confirm2('"' + platform + '"에 기간이 겹치는 규칙이 이미 있습니다.\n(' + (overlap.from||'처음') + ' ~ ' + (overlap.to||'계속') + ' · ' + overlap.rate + '%)\n\n겹치는 날짜는 먼저 등록된 규칙이 적용됩니다. 그래도 추가할까요?', save);
+  else save();
+}
+function deleteFeeRule(id) {
+  const r = DB.feeRules.find(x => x.id === id);
+  if (!r) return;
+  confirm2('"' + r.platform + ' ' + r.rate + '%" 규칙을 삭제할까요?\n이미 저장된 판매 금액은 바뀌지 않고, 앞으로 입력할 때만 자동 차감이 멈춥니다.', () => {
+    DB.feeRules = DB.feeRules.filter(x => x.id !== id);
+    renderSettings();
+  });
+}
+
+// ===================== 플랫폼 수수료 일괄 적용 =====================
+// sale.grossTotal = 수수료 빼기 전 원래 매출, sale.fee = 뺀 수수료, sale.feeApplied = 적용 표시
+function showFeeModal() {
+  const s = DB.settings;
+  const sel = document.getElementById('feePlatform');
+  sel.innerHTML = '<option value="">선택</option>' + (s.platforms||[]).map(p=>'<option value="'+p+'">'+p+'</option>').join('');
+  document.getElementById('feeScope').value = 'unapplied';
+  document.getElementById('feeFrom').value = '';
+  document.getElementById('feeTo').value = '';
+  document.getElementById('feeRate').value = '';
+  document.getElementById('feeVat').value = 'included';
+  updateFeePreview();
+  openModal('feeModal');
+}
+function feePreset(platform, from, to, rate, vat) {
+  const sel = document.getElementById('feePlatform');
+  if (![...sel.options].some(o=>o.value===platform)) sel.innerHTML += '<option value="'+platform+'">'+platform+'</option>';
+  sel.value = platform;
+  document.getElementById('feeFrom').value = from || '';
+  document.getElementById('feeTo').value = to || '';
+  document.getElementById('feeRate').value = rate;
+  document.getElementById('feeVat').value = vat;
+  updateFeePreview();
+}
+// 현재 조건에 걸리는 판매건 + 계산 결과
+function collectFeeTargets() {
+  const platform = document.getElementById('feePlatform').value;
+  const scope = document.getElementById('feeScope').value;
+  const from = document.getElementById('feeFrom').value;
+  const to = document.getElementById('feeTo').value;
+  const ratePct = parseFloat(document.getElementById('feeRate').value);
+  const vat = document.getElementById('feeVat').value;
+  if (!platform || !(ratePct >= 0) || isNaN(ratePct)) return null;
+  const effRate = (ratePct/100) * (vat === 'excluded' ? 1.1 : 1);
+  const targets = DB.sales.filter(s => {
+    if (s.platform !== platform) return false;
+    if (from && (s.date||'') < from) return false;
+    if (to && (s.date||'') > to) return false;
+    if (scope === 'unapplied' && s.feeApplied) return false;
+    return true;
+  });
+  let gross = 0, fee = 0;
+  targets.forEach(s => {
+    // 이미 적용된 건을 다시 계산할 땐 원래 매출 기준으로
+    const base = (s.grossTotal !== undefined && s.grossTotal !== null) ? s.grossTotal : (s.total||0);
+    gross += base;
+    fee += Math.round(base * effRate);
+  });
+  return { platform, scope, from, to, ratePct, vat, effRate, targets, gross, fee, net: gross - fee };
+}
+function updateFeePreview() {
+  const box = document.getElementById('feePreview');
+  const btn = document.getElementById('feeApplyBtn');
+  if (!box) return;
+  const r = collectFeeTargets();
+  if (!r) { box.innerHTML = '플랫폼과 수수료율을 입력하세요.'; if(btn) btn.disabled = true; return; }
+  if (!r.targets.length) { box.innerHTML = '조건에 맞는 판매 건이 없습니다.'; if(btn) btn.disabled = true; return; }
+  if (btn) btn.disabled = false;
+  const already = r.targets.filter(s=>s.feeApplied).length;
+  box.innerHTML =
+      '<b>' + r.targets.length + '건</b> · 실질 요율 <b>' + (Math.round(r.effRate*10000)/100) + '%</b>'
+    + (r.vat==='excluded' ? ' <span style="color:var(--text-secondary);">(' + r.ratePct + '% + VAT)</span>' : '')
+    + '<br>매출 <b>' + fmt(r.gross) + '</b>'
+    + '<br>수수료 <b style="color:var(--danger);">-' + fmt(r.fee) + '</b>'
+    + '<br>실수령 <b style="color:var(--success);">' + fmt(r.net) + '</b>'
+    + (already ? '<br><span style="color:#e65100;">※ 이미 수수료를 뺀 ' + already + '건이 포함돼 있습니다. 원래 매출 기준으로 다시 계산됩니다.</span>' : '');
+}
+function applyPlatformFee() {
+  const r = collectFeeTargets();
+  if (!r || !r.targets.length) return;
+  const ids = new Set(r.targets.map(s=>s.id));
+  const label = r.ratePct + '%' + (r.vat==='excluded' ? '+VAT' : '');
+  confirm2(r.targets.length + '건의 금액을 실수령액으로 바꿉니다.\n\n매출 ' + fmt(r.gross) + '\n수수료 -' + fmt(r.fee) + '\n실수령 ' + fmt(r.net) + '\n\n진행할까요?', () => {
+    const sales = DB.sales.map(s => {
+      if (!ids.has(s.id)) return s;
+      const base = (s.grossTotal !== undefined && s.grossTotal !== null) ? s.grossTotal : (s.total||0);
+      const fee = Math.round(base * r.effRate);
+      const net = base - fee;
+      const items = (s.items||[]).map(li => {
+        const qty = li.qty || 1;
+        return Object.assign({}, li, { unitPrice: qty > 1 ? Math.round(net/qty) : net });
+      });
+      return Object.assign({}, s, {
+        grossTotal: base, fee: fee, feeApplied: true, feeRate: label,
+        feeAppliedAt: new Date().toISOString(), total: net, items: items
+      });
+    });
+    DB.sales = sales;
+    closeModal('feeModal');
+    renderSettings();
+    const tab = document.querySelector('.tab-btn.active');
+    if (tab) { const m = tab.getAttribute('onclick').match(/'([^']+)'/); if (m) renderTab(m[1]); }
+    alert(r.targets.length + '건 적용 완료\n수수료 -' + fmt(r.fee) + ' → 실수령 ' + fmt(r.net));
+  });
+}
+// 적용 현황 + 되돌리기
+function renderFeeAppliedSummary() {
+  const el = document.getElementById('feeAppliedSummary');
+  if (!el) return;
+  const applied = DB.sales.filter(s => s.feeApplied);
+  if (!applied.length) { el.innerHTML = '<span style="color:var(--text-secondary);">아직 수수료를 적용한 건이 없습니다.</span>'; return; }
+  const byPlatform = {};
+  applied.forEach(s => {
+    const k = (s.platform||'-') + ' · ' + (s.feeRate||'');
+    byPlatform[k] = byPlatform[k] || { n:0, fee:0 };
+    byPlatform[k].n++; byPlatform[k].fee += (s.fee||0);
+  });
+  el.innerHTML = Object.keys(byPlatform).map(k =>
+      '<div style="display:flex;align-items:center;gap:8px;padding:4px 0;flex-wrap:wrap;">'
+    + '<b>' + k + '</b><span style="color:var(--text-secondary);">' + byPlatform[k].n + '건 · 수수료 ' + fmt(byPlatform[k].fee) + '</span>'
+    + '</div>').join('')
+    + '<button class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="revertPlatformFee()">↩ 수수료 적용 되돌리기</button>';
+}
+function revertPlatformFee() {
+  const applied = DB.sales.filter(s => s.feeApplied);
+  if (!applied.length) return;
+  const totalFee = applied.reduce((a,b)=>a+(b.fee||0),0);
+  confirm2('수수료를 적용한 ' + applied.length + '건을 원래 매출로 되돌립니다.\n(수수료 합계 ' + fmt(totalFee) + ')\n\n진행할까요?', () => {
+    const sales = DB.sales.map(s => {
+      if (!s.feeApplied) return s;
+      const base = (s.grossTotal !== undefined && s.grossTotal !== null) ? s.grossTotal : (s.total||0);
+      const items = (s.items||[]).map(li => {
+        const qty = li.qty || 1;
+        return Object.assign({}, li, { unitPrice: qty > 1 ? Math.round(base/qty) : base });
+      });
+      const c = Object.assign({}, s, { total: base, items: items });
+      delete c.grossTotal; delete c.fee; delete c.feeApplied; delete c.feeRate; delete c.feeAppliedAt;
+      return c;
+    });
+    DB.sales = sales;
+    renderSettings();
+    alert(applied.length + '건을 원래 매출로 되돌렸습니다.');
+  });
+}
+
 // 상품명 비교용 정규화 — 앞뒤 공백·중복 공백·대소문자 무시
 function normItemName(n) { return (n||'').trim().replace(/\s+/g,' ').toLowerCase(); }
 // 같은 이름이 이미 있는지 (exceptId는 자기 자신 제외용)
@@ -3725,6 +4052,14 @@ async function initApp() {
 
   // 잡화: 송금완료 기록과 정산 표시가 어긋난 항목 자동 복구 (첫 화면 카운트도 정확해지도록)
   reconcileMiscSettled();
+
+  // 플랫폼 수수료 규칙 기본값 (최초 1회) — 위치폼 공지 요율
+  if (!DB.feeRules || DB.feeRules.length === 0) {
+    DB.feeRules = [
+      { id: uuid(), platform: '위치폼', rate: 4.2, vat: 'included', from: '', to: '2026-07-31' },
+      { id: uuid(), platform: '위치폼', rate: 4.5, vat: 'excluded', from: '2026-08-01', to: '' }
+    ];
+  }
 
   // 정산 방식 초기값 — 기존 프로젝트는 기존 동작(균등 1/n) 유지, 'I SPY'만 투자금 비율로
   DB.projects.forEach(function(proj) {
