@@ -979,16 +979,10 @@ const DB = {
   // (localStorage는 탭 간에 공유되어, 탭 A에서 프로젝트를 전환하면 탭 B에서
   //  하던 작업이 엉뚱한 프로젝트에 적용되는 사고가 발생할 수 있었음)
   get currentProjectId() {
-    let v = sessionStorage.getItem('pm_current_project');
-    if (v === null) {
-      // 이전 버전 호환: 이 탭에서 처음 로드된 경우 localStorage 값을 1회 이전
-      const legacy = localStorage.getItem('pm_current_project');
-      if (legacy) {
-        sessionStorage.setItem('pm_current_project', legacy);
-        v = legacy;
-      }
-    }
-    return v || null;
+    // 이 탭에서 연 프로젝트만 기억한다. 새로 열면 항상 프로젝트 목록부터 시작.
+    // (예전에는 localStorage 값을 물려받았는데, 그 값이 기기마다 낡은 채로 남아
+    //  폰에서 접속할 때마다 엉뚱한 프로젝트로 바로 들어가는 문제가 있었음)
+    return sessionStorage.getItem('pm_current_project') || null;
   },
   set currentProjectId(v) {
     if (v) sessionStorage.setItem('pm_current_project', v);
@@ -3955,6 +3949,8 @@ function scheduleRefresh() {
 }
 
 async function initApp() {
+  // 옛 버전이 남겨둔 '마지막 프로젝트' 값 제거 — 이게 남아 있으면 폰에서 계속 그 프로젝트로 들어감
+  try { localStorage.removeItem('pm_current_project'); } catch(e) {}
   setSyncStatus('connecting');
   try {
     const snap = await fbDB.ref('store').once('value');
