@@ -320,6 +320,7 @@
   /* SETTINGS FORM GRID CLASSES */
   .settings-form-1a { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: flex-end; }
   .settings-form-2a { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: flex-end; }
+  .fee-rule-form { display: grid; grid-template-columns: 1.2fr 0.8fr 1fr 1fr 1fr auto; gap: 12px; align-items: flex-end; }
   .purchase-form-grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1fr auto; gap: 12px; align-items: flex-end; }
 
   /* MOBILE SALES CARD VIEW */
@@ -397,6 +398,9 @@
     .settings-form-2a { grid-template-columns: 1fr 1fr; }
     .settings-form-2a .form-group:last-child { grid-column: 1 / -1; }
     .settings-form-2a .form-group:last-child button { width: 100%; }
+    .fee-rule-form { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .fee-rule-form .form-group:last-child { grid-column: 1 / -1; }
+    .fee-rule-form .form-group:last-child button { width: 100%; }
     .purchase-form-grid { grid-template-columns: 1fr 1fr; }
     .purchase-form-grid .form-group:last-child { grid-column: 1 / -1; }
     .purchase-form-grid .form-group:last-child button { width: 100%; }
@@ -417,7 +421,7 @@
     .card { overflow: hidden; }
     /* 그리드 아이템 overflow 방지 */
     .sale-form-grid-4 > *, .sale-form-grid-5 > *, .sale-form-grid-2 > *, .sale-form-grid-3 > *,
-    .sale-form-grid-last > *, .settings-form-1a > *, .settings-form-2a > *,
+    .sale-form-grid-last > *, .settings-form-1a > *, .settings-form-2a > *, .fee-rule-form > *,
     .purchase-form-grid > * { min-width: 0; overflow: hidden; }
     /* 발송자 버튼 wrap 허용 (모바일 카드) */
     .sale-card .shipper-btn { font-size: 10px; padding: 2px 5px; }
@@ -682,7 +686,7 @@
         </div>
         <div id="feeRulesList" style="margin-bottom:10px;"></div>
         <div class="section-divider">수수료 규칙 추가</div>
-        <div class="settings-form-2a" style="grid-template-columns:1.2fr 0.8fr 1fr 1fr 1fr auto;">
+        <div class="fee-rule-form">
           <div class="form-group"><label>플랫폼</label><select id="newFeePlatform"><option value="">선택</option></select></div>
           <div class="form-group"><label>요율(%)</label><input type="number" id="newFeeRate" step="0.01" min="0" placeholder="4.5"></div>
           <div class="form-group"><label>부가세</label>
